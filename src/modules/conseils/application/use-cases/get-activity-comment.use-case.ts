@@ -1,5 +1,4 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ActivityCommentNotFoundError } from '../../domain/errors/activity-comment-not-found.error.js';
 import {
   ACTIVITY_COMMENT_REPOSITORY,
   type IActivityCommentRepository,
@@ -14,15 +13,11 @@ export class GetActivityCommentUseCase {
   ) {}
 
   /**
-   * Renvoie le commentaire stocké de l'activité, sans appel au modèle.
-   *
-   * @throws ActivityCommentNotFoundError si aucun commentaire n'a été généré.
+   * Renvoie le commentaire stocké de l'activité, sans appel au modèle, ou `null` si aucun n'a été généré
+   * (absence normale, pas une erreur).
    */
-  async execute(activityId: string): Promise<ActivityCommentDto> {
+  async execute(activityId: string): Promise<ActivityCommentDto | null> {
     const comment = await this.comments.findByActivityId(activityId);
-    if (comment === null) {
-      throw new ActivityCommentNotFoundError();
-    }
-    return ActivityCommentDto.fromDomain(comment);
+    return comment === null ? null : ActivityCommentDto.fromDomain(comment);
   }
 }

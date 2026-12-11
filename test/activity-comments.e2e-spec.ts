@@ -259,12 +259,12 @@ describe('Commentaires d’activités (e2e)', () => {
       expect(generator.calls).toHaveLength(1);
     });
 
-    it('renvoie 404 ACTIVITY_COMMENT_NOT_FOUND tant qu’aucun commentaire n’a été généré', async () => {
+    it('renvoie 204 sans corps tant qu’aucun commentaire n’a été généré', async () => {
       const res = await http()
         .get(`/api/activities/${ACTIVITY_FREE}/comment`)
-        .expect(404);
+        .expect(204);
 
-      expect(res.body.code).toBe('ACTIVITY_COMMENT_NOT_FOUND');
+      expect(res.text).toBe('');
     });
   });
 });

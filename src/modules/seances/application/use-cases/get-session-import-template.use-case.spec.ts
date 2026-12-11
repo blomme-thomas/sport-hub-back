@@ -16,7 +16,7 @@ describe('GetSessionImportTemplateUseCase', () => {
       SESSION_DISCIPLINE_FAMILIES.join(' | '),
     );
     expect(template.seances[0]?.disciplineTypeKey).toBe(
-      'running | cycling | swimming',
+      'running | cycling | swimming | strength',
     );
   });
 

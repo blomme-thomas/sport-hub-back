@@ -1,6 +1,16 @@
-import { Body, Controller, Get, Param, Post, Put } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpStatus,
+  Param,
+  Post,
+  Put,
+  Res,
+} from '@nestjs/common';
 import {
   ApiCreatedResponse,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
@@ -54,14 +64,22 @@ export class ActivityCommentsController {
   @Get(':id/comment')
   @ApiOperation({
     summary:
-      'Renvoie le commentaire stocké de l’activité, sans appel au modèle',
+      'Renvoie le commentaire stocké de l’activité, sans appel au modèle ; 204 sans corps tant qu’aucun commentaire n’a été généré',
   })
   @ApiOkResponse({ type: ActivityCommentResponseDto })
+  @ApiNoContentResponse({
+    description: 'Aucun commentaire n’a encore été généré pour cette activité',
+  })
   @ApiProblemResponses(400, 404)
   async get(
     @Param() params: ActivityIdParamDto,
-  ): Promise<ActivityCommentResponseDto> {
+    @Res({ passthrough: true }) response: { status(code: number): unknown },
+  ): Promise<ActivityCommentResponseDto | undefined> {
     const dto = await this.getComment.execute(params.id);
+    if (dto === null) {
+      response.status(HttpStatus.NO_CONTENT);
+      return undefined;
+    }
     return ActivityCommentResponseDto.fromDto(dto);
   }
 }
