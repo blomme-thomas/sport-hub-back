@@ -78,7 +78,7 @@ export class ImportFoodsUseCase {
         duplicates.add(
           `${path}.name`,
           'DUPLICATE',
-          'un aliment porte déjà ce nom',
+          `« ${food.name.toString()} » existe déjà dans la base`,
         );
       }
     }

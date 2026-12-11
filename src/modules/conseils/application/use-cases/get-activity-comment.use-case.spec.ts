@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ActivityCommentNotFoundError } from '../../domain/errors/activity-comment-not-found.error.js';
 import { ActivityComment } from '../../domain/value-objects/activity-comment.vo.js';
 import { GetActivityCommentUseCase } from './get-activity-comment.use-case.js';
 
@@ -30,14 +29,14 @@ describe('GetActivityCommentUseCase', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
-  it('refuse une activité sans commentaire généré', async () => {
+  it('renvoie null pour une activité sans commentaire généré, sans erreur', async () => {
     const findByActivityId = vi.fn().mockResolvedValue(null);
 
-    await expect(
-      new GetActivityCommentUseCase({
-        findByActivityId,
-        save: vi.fn(),
-      }).execute(ACTIVITY_ID),
-    ).rejects.toBeInstanceOf(ActivityCommentNotFoundError);
+    const dto = await new GetActivityCommentUseCase({
+      findByActivityId,
+      save: vi.fn(),
+    }).execute(ACTIVITY_ID);
+
+    expect(dto).toBeNull();
   });
 });

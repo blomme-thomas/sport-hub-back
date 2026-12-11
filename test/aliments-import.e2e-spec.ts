@@ -55,11 +55,11 @@ describe('Import des aliments et des recettes (e2e)', () => {
     await app.close();
   });
 
-  function importFoods(body: unknown) {
+  function importFoods(body: Record<string, unknown> | unknown[]) {
     return request(app.getHttpServer()).post('/api/foods/import').send(body);
   }
 
-  function importRecipes(body: unknown) {
+  function importRecipes(body: Record<string, unknown> | unknown[]) {
     return request(app.getHttpServer()).post('/api/recipes/import').send(body);
   }
 
