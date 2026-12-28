@@ -19,9 +19,10 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
-      SSH: ssh -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts thomas@${{ vars.DEPLOY_HOST }}
+      SSH: ssh -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 thomas@${{ vars.DEPLOY_HOST }}
     steps:
       - name: Récupérer le code
         uses: actions/checkout@v4
@@ -101,8 +102,8 @@ jobs:
           $SSH 'mkdir -p /opt/sport-hub/app /opt/sport-hub/postgres'
           $SSH 'umask 077; cat > /opt/sport-hub/app/.env' < deploy.env
           $SSH 'chmod 600 /opt/sport-hub/app/.env'
-          scp -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts deploy/app/docker-compose.yml thomas@$DEPLOY_HOST:/opt/sport-hub/app/
-          scp -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts deploy/postgres/docker-compose.yml thomas@$DEPLOY_HOST:/opt/sport-hub/postgres/
+          scp -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 deploy/app/docker-compose.yml thomas@$DEPLOY_HOST:/opt/sport-hub/app/
+          scp -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 deploy/postgres/docker-compose.yml thomas@$DEPLOY_HOST:/opt/sport-hub/postgres/
           docker save sport-hub-back:$GITHUB_SHA | gzip | $SSH 'gunzip | docker load'
 
       - name: Mettre à jour BACK_TAG, démarrer Postgres, migrer et redémarrer l'API
