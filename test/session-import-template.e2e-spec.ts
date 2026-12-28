@@ -50,7 +50,7 @@ describe('Modèle d’import des séances (e2e)', () => {
       schemaVersion: 2,
       seances: [
         {
-          disciplineTypeKey: 'running | cycling | swimming',
+          disciplineTypeKey: 'running | cycling | swimming | strength',
           carbsGrams: 60,
           carbsUnit: 'par_heure | pour_la_seance',
           hydrationMilliliters: 500,
@@ -71,7 +71,7 @@ describe('Modèle d’import des séances (e2e)', () => {
 
     expect(response.status).toBe(200);
     expect(response.body.seances[0].disciplineTypeKey).toBe(
-      'running | cycling | swimming',
+      'running | cycling | swimming | strength',
     );
   });
 });
