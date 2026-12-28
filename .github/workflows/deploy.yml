@@ -1,0 +1,130 @@
+name: deploy
+
+# Déploie l'application sur bonsai après la mise en production (merge dans main), ou à la main.
+# Le .env de bonsai est généré ici à partir des variables et secrets GitHub : il est écrasé à chaque déploiement.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-bonsai
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+      SSH: ssh -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts thomas@${{ vars.DEPLOY_HOST }}
+    steps:
+      - name: Récupérer le code du back
+        uses: actions/checkout@v4
+
+      - name: Récupérer le code du front
+        uses: actions/checkout@v4
+        with:
+          repository: blomme-thomas/sport-hub-front
+          ref: main
+          path: front
+
+      - name: Connexion au tailnet
+        uses: tailscale/github-action@v3
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+
+      - name: Clé SSH et vérification de l'empreinte de bonsai
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          EXPECTED_FINGERPRINT: ${{ secrets.DEPLOY_HOST_FINGERPRINT }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -t ed25519 "$DEPLOY_HOST" > ~/.ssh/known_hosts 2>/dev/null
+          FINGERPRINT=$(ssh-keygen -lf ~/.ssh/known_hosts -E sha256 | awk '{print $2}')
+          if [ "$FINGERPRINT" != "$EXPECTED_FINGERPRINT" ]; then
+            echo "Empreinte de bonsai inattendue, déploiement annulé."
+            exit 1
+          fi
+
+      - name: Générer le .env de bonsai
+        env:
+          NODE_ENV: ${{ vars.NODE_ENV }}
+          APP_NAME: ${{ vars.APP_NAME }}
+          APP_HOST: ${{ vars.APP_HOST }}
+          APP_PORT: ${{ vars.APP_PORT }}
+          APP_GLOBAL_PREFIX: ${{ vars.APP_GLOBAL_PREFIX }}
+          APP_LOG_LEVEL: ${{ vars.APP_LOG_LEVEL }}
+          APP_CORS_ORIGIN: ${{ vars.APP_CORS_ORIGIN }}
+          DB_HOST: ${{ vars.DB_HOST }}
+          DB_PORT: ${{ vars.DB_PORT }}
+          DB_NAME: ${{ vars.DB_NAME }}
+          DB_USERNAME: ${{ vars.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          GARMIN_PERSONAL_API_KEY: ${{ secrets.GARMIN_PERSONAL_API_KEY }}
+          GARMIN_PERSONAL_API_BASE_URL: ${{ vars.GARMIN_PERSONAL_API_BASE_URL }}
+          GARMIN_SYNC_CRON_ENABLED: ${{ vars.GARMIN_SYNC_CRON_ENABLED }}
+          GARMIN_SYNC_CRON_EXPRESSION: ${{ vars.GARMIN_SYNC_CRON_EXPRESSION }}
+          ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
+          ANTHROPIC_MAX_TOKENS: ${{ vars.ANTHROPIC_MAX_TOKENS }}
+          ANTHROPIC_TIMEOUT_MS: ${{ vars.ANTHROPIC_TIMEOUT_MS }}
+          ANTHROPIC_MAX_RETRIES: ${{ vars.ANTHROPIC_MAX_RETRIES }}
+          FRONT_BIND: ${{ vars.FRONT_BIND }}
+          FRONT_PORT: ${{ vars.FRONT_PORT }}
+        run: |
+          umask 077
+          {
+            printf 'NODE_ENV=%s\n' "$NODE_ENV"
+            printf 'APP_NAME=%s\n' "$APP_NAME"
+            printf 'APP_HOST=%s\n' "$APP_HOST"
+            printf 'APP_PORT=%s\n' "$APP_PORT"
+            printf 'APP_GLOBAL_PREFIX=%s\n' "$APP_GLOBAL_PREFIX"
+            printf 'APP_LOG_LEVEL=%s\n' "$APP_LOG_LEVEL"
+            printf 'APP_CORS_ORIGIN=%s\n' "$APP_CORS_ORIGIN"
+            printf 'DB_HOST=%s\n' "$DB_HOST"
+            printf 'DB_PORT=%s\n' "$DB_PORT"
+            printf 'DB_NAME=%s\n' "$DB_NAME"
+            printf 'DB_USERNAME=%s\n' "$DB_USERNAME"
+            printf 'DB_PASSWORD=%s\n' "$DB_PASSWORD"
+            printf 'DATABASE_URL=postgresql://%s:%s@%s:%s/%s\n' "$DB_USERNAME" "$DB_PASSWORD" "$DB_HOST" "$DB_PORT" "$DB_NAME"
+            printf 'GARMIN_PERSONAL_API_KEY=%s\n' "$GARMIN_PERSONAL_API_KEY"
+            printf 'GARMIN_PERSONAL_API_BASE_URL=%s\n' "$GARMIN_PERSONAL_API_BASE_URL"
+            printf 'GARMIN_SYNC_CRON_ENABLED=%s\n' "$GARMIN_SYNC_CRON_ENABLED"
+            printf 'GARMIN_SYNC_CRON_EXPRESSION=%s\n' "$GARMIN_SYNC_CRON_EXPRESSION"
+            printf 'ANTHROPIC_MODEL=%s\n' "$ANTHROPIC_MODEL"
+            printf 'ANTHROPIC_MAX_TOKENS=%s\n' "$ANTHROPIC_MAX_TOKENS"
+            printf 'ANTHROPIC_TIMEOUT_MS=%s\n' "$ANTHROPIC_TIMEOUT_MS"
+            printf 'ANTHROPIC_MAX_RETRIES=%s\n' "$ANTHROPIC_MAX_RETRIES"
+            printf 'FRONT_BIND=%s\n' "$FRONT_BIND"
+            printf 'FRONT_PORT=%s\n' "$FRONT_PORT"
+            printf 'TAG=%s\n' "$GITHUB_SHA"
+          } > deploy.env
+
+      - name: Construire les images
+        run: |
+          docker build -t sport-hub-back:$GITHUB_SHA .
+          docker build -t sport-hub-front:$GITHUB_SHA ./front
+
+      - name: Envoyer la configuration et les images sur bonsai
+        run: |
+          $SSH 'mkdir -p /opt/sport-hub/app /opt/sport-hub/postgres'
+          $SSH 'umask 077; cat > /opt/sport-hub/app/.env' < deploy.env
+          $SSH 'chmod 600 /opt/sport-hub/app/.env'
+          scp -i ~/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts deploy/app/docker-compose.yml thomas@$DEPLOY_HOST:/opt/sport-hub/app/
+          scp -i ~/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts deploy/postgres/docker-compose.yml thomas@$DEPLOY_HOST:/opt/sport-hub/postgres/
+          docker save sport-hub-back:$GITHUB_SHA sport-hub-front:$GITHUB_SHA | gzip | $SSH 'gunzip | docker load'
+
+      - name: Démarrer Postgres, migrer la base et lancer l'application
+        run: |
+          $SSH 'docker compose --env-file /opt/sport-hub/app/.env -f /opt/sport-hub/postgres/docker-compose.yml up -d'
+          $SSH 'for i in $(seq 1 30); do docker exec sporthub-postgres pg_isready -q && exit 0; sleep 2; done; exit 1'
+          $SSH 'cd /opt/sport-hub/app && docker compose run --rm back npx prisma migrate deploy'
+          $SSH 'cd /opt/sport-hub/app && docker compose up -d'
+
+      - name: Vérifier la santé de l'application
+        run: |
+          $SSH 'for i in $(seq 1 20); do curl -fsS http://127.0.0.1:${{ vars.FRONT_PORT }}/api/health && exit 0; sleep 3; done; exit 1'
