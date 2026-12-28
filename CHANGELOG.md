@@ -3,6 +3,14 @@
 Toutes les évolutions notables de `sport-hub-back` sont listées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions au sens [SemVer](https://semver.org/lang/fr/).
 
+## [1.0.1]
+
+### Corrigé
+
+- Déploiement : délais SSH et timeout de job pour éviter qu'un déploiement reste bloqué.
+- Contrat OpenAPI régénéré pour la version 1.0.1.
+- Test e2e du modèle d'import de séances : prise en compte de la famille renforcement.
+
 ## [1.0.0]
 
 Première mise en production de l'API sur bonsai, derrière Tailscale.
