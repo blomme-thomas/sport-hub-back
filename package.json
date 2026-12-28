@@ -75,7 +75,8 @@
   },
   "overrides": {
     "minimatch": "^11.0.4",
-    "effect": "3.22.5"
+    "effect": "3.22.5",
+    "mysql2": "^3.27.0"
   },
   "allowScripts": {
     "@prisma/engines@7.10.1": true,
