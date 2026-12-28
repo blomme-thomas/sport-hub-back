@@ -7940,6 +7940,17 @@
               "example": "month",
               "type": "string"
             }
+          },
+          {
+            "description": "Jour (YYYY-MM-DD, UTC) qui désigne la semaine ISO ou le mois à afficher. Absent : aujourd’hui.",
+            "in": "query",
+            "name": "date",
+            "required": false,
+            "schema": {
+              "example": "2026-11-16",
+              "format": "date",
+              "type": "string"
+            }
           }
         ],
         "responses": {
