@@ -1,0 +1,34 @@
+# Application sur bonsai : API (back) et front (nginx), derrière `tailscale serve`.
+# - Configuration de l'API : /opt/sport-hub/app/.env (généré par le déploiement du back).
+# - Tags des images : /opt/sport-hub/app/images.env (BACK_TAG et FRONT_TAG, mis à jour par chaque déploiement).
+# Commande : docker compose --env-file /opt/sport-hub/app/images.env -f /opt/sport-hub/app/docker-compose.yml <commande>
+# L'API n'a aucun `ports:` : elle n'est joignable que par le front.
+name: sporthub-app
+
+services:
+  back:
+    image: sport-hub-back:${BACK_TAG:-none}
+    container_name: sporthub-back
+    restart: unless-stopped
+    env_file: .env
+    networks:
+      - app
+      - db
+
+  front:
+    image: sport-hub-front:${FRONT_TAG:-none}
+    container_name: sporthub-front
+    restart: unless-stopped
+    depends_on:
+      - back
+    ports:
+      - "127.0.0.1:8080:80"
+    networks:
+      - app
+
+networks:
+  app:
+    name: sporthub-app
+  db:
+    name: sporthub-db
+    external: true
