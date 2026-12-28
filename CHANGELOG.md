@@ -3,6 +3,16 @@
 Toutes les évolutions notables de `sport-hub-back` sont listées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions au sens [SemVer](https://semver.org/lang/fr/).
 
+## [1.0.2]
+
+### Ajouté
+
+- Déploiement : le front n'est plus publié sur un port de l'hôte ; une passerelle sur bonsai devient l'entrée unique de l'application, avec un chemin par app (`http://bonsai/sporthub`).
+
+### Modifié
+
+- Origine CORS de l'API : `http://bonsai`.
+
 ## [1.0.1]
 
 ### Corrigé
