@@ -1,7 +1,8 @@
 name: deploy
 
-# Déploie l'application sur bonsai après la mise en production (merge dans main), ou à la main.
-# Le .env de bonsai est généré ici à partir des variables et secrets GitHub : il est écrasé à chaque déploiement.
+# Déploie uniquement le back sur bonsai, à la mise en production (merge dans main) ou à la main.
+# Le .env de l'API est généré ici à partir des variables et secrets GitHub, et écrasé à chaque déploiement.
+# Le front a son propre workflow dans son dépôt : il ne se redéploie pas ici.
 
 on:
   push:
@@ -12,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-bonsai
+  group: deploy-bonsai-back
   cancel-in-progress: false
 
 jobs:
@@ -22,15 +23,8 @@ jobs:
       DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
       SSH: ssh -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts thomas@${{ vars.DEPLOY_HOST }}
     steps:
-      - name: Récupérer le code du back
+      - name: Récupérer le code
         uses: actions/checkout@v4
-
-      - name: Récupérer le code du front
-        uses: actions/checkout@v4
-        with:
-          repository: blomme-thomas/sport-hub-front
-          ref: main
-          path: front
 
       - name: Connexion au tailnet
         uses: tailscale/github-action@v3
@@ -51,7 +45,7 @@ jobs:
             exit 1
           fi
 
-      - name: Générer le .env de bonsai
+      - name: Générer le .env de l'API
         env:
           NODE_ENV: ${{ vars.NODE_ENV }}
           APP_NAME: ${{ vars.APP_NAME }}
@@ -73,8 +67,6 @@ jobs:
           ANTHROPIC_MAX_TOKENS: ${{ vars.ANTHROPIC_MAX_TOKENS }}
           ANTHROPIC_TIMEOUT_MS: ${{ vars.ANTHROPIC_TIMEOUT_MS }}
           ANTHROPIC_MAX_RETRIES: ${{ vars.ANTHROPIC_MAX_RETRIES }}
-          FRONT_BIND: ${{ vars.FRONT_BIND }}
-          FRONT_PORT: ${{ vars.FRONT_PORT }}
         run: |
           umask 077
           {
@@ -99,32 +91,28 @@ jobs:
             printf 'ANTHROPIC_MAX_TOKENS=%s\n' "$ANTHROPIC_MAX_TOKENS"
             printf 'ANTHROPIC_TIMEOUT_MS=%s\n' "$ANTHROPIC_TIMEOUT_MS"
             printf 'ANTHROPIC_MAX_RETRIES=%s\n' "$ANTHROPIC_MAX_RETRIES"
-            printf 'FRONT_BIND=%s\n' "$FRONT_BIND"
-            printf 'FRONT_PORT=%s\n' "$FRONT_PORT"
-            printf 'TAG=%s\n' "$GITHUB_SHA"
           } > deploy.env
 
-      - name: Construire les images
-        run: |
-          docker build -t sport-hub-back:$GITHUB_SHA .
-          docker build -t sport-hub-front:$GITHUB_SHA ./front
+      - name: Construire l'image de l'API
+        run: docker build -t sport-hub-back:$GITHUB_SHA .
 
-      - name: Envoyer la configuration et les images sur bonsai
+      - name: Envoyer la configuration et l'image sur bonsai
         run: |
           $SSH 'mkdir -p /opt/sport-hub/app /opt/sport-hub/postgres'
           $SSH 'umask 077; cat > /opt/sport-hub/app/.env' < deploy.env
           $SSH 'chmod 600 /opt/sport-hub/app/.env'
-          scp -i ~/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts deploy/app/docker-compose.yml thomas@$DEPLOY_HOST:/opt/sport-hub/app/
-          scp -i ~/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts deploy/postgres/docker-compose.yml thomas@$DEPLOY_HOST:/opt/sport-hub/postgres/
-          docker save sport-hub-back:$GITHUB_SHA sport-hub-front:$GITHUB_SHA | gzip | $SSH 'gunzip | docker load'
+          scp -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts deploy/app/docker-compose.yml thomas@$DEPLOY_HOST:/opt/sport-hub/app/
+          scp -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts deploy/postgres/docker-compose.yml thomas@$DEPLOY_HOST:/opt/sport-hub/postgres/
+          docker save sport-hub-back:$GITHUB_SHA | gzip | $SSH 'gunzip | docker load'
 
-      - name: Démarrer Postgres, migrer la base et lancer l'application
+      - name: Mettre à jour BACK_TAG, démarrer Postgres, migrer et redémarrer l'API
         run: |
+          $SSH "cd /opt/sport-hub/app && touch images.env && (grep -v '^BACK_TAG=' images.env || true) > images.tmp && echo BACK_TAG=$GITHUB_SHA >> images.tmp && mv images.tmp images.env && chmod 600 images.env"
           $SSH 'docker compose --env-file /opt/sport-hub/app/.env -f /opt/sport-hub/postgres/docker-compose.yml up -d'
           $SSH 'for i in $(seq 1 30); do docker exec sporthub-postgres pg_isready -q && exit 0; sleep 2; done; exit 1'
-          $SSH 'cd /opt/sport-hub/app && docker compose run --rm back npx prisma migrate deploy'
-          $SSH 'cd /opt/sport-hub/app && docker compose up -d'
+          $SSH 'cd /opt/sport-hub/app && docker compose --env-file images.env run --rm back npx prisma migrate deploy'
+          $SSH 'cd /opt/sport-hub/app && docker compose --env-file images.env up -d --no-deps back'
 
-      - name: Vérifier la santé de l'application
+      - name: Vérifier la santé de l'API
         run: |
-          $SSH 'for i in $(seq 1 20); do curl -fsS http://127.0.0.1:${{ vars.FRONT_PORT }}/api/health && exit 0; sleep 3; done; exit 1'
+          $SSH "for i in \$(seq 1 20); do docker exec sporthub-back node -e \"fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\" && exit 0; sleep 3; done; exit 1"
