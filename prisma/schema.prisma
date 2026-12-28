@@ -100,7 +100,7 @@ model Session {
   date                 DateTime                     @db.Date
   disciplineTypeKey    String                       @map("discipline_type_key")
   durationMinutes      Int                          @map("duration_minutes")
-  startTime            String?                      @map("start_time") @db.VarChar(5)
+  startTime            String                       @map("start_time") @db.VarChar(5)
   recurrence           String                       @default("aucune") @db.VarChar(20)
   targetDistanceMeters Float?                       @map("target_distance_meters")
   targetHrZone1        Int?                         @map("target_hr_zone_1")
@@ -108,6 +108,9 @@ model Session {
   targetHrZone3        Int?                         @map("target_hr_zone_3")
   targetHrZone4        Int?                         @map("target_hr_zone_4")
   targetHrZone5        Int?                         @map("target_hr_zone_5")
+  carbsGrams           Int?                         @map("carbs_grams")
+  carbsUnit            String?                      @map("carbs_unit") @db.VarChar(20)
+  hydrationMilliliters Int?                         @map("hydration_milliliters")
   status               String                       @default("planifiee")
   modifiedManually     Boolean                      @default(false) @map("modified_manually")
   description          String?
@@ -234,4 +237,63 @@ model UserSettings {
   updatedAt           DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("user_settings")
+}
+
+model Food {
+  id            String   @id @default(uuid()) @db.Uuid
+  name          String
+  unit          String
+  categories    String[]
+  calories      Decimal? @db.Decimal(8, 2)
+  proteins      Decimal? @db.Decimal(8, 2)
+  carbohydrates Decimal? @db.Decimal(8, 2)
+  fats          Decimal? @db.Decimal(8, 2)
+  sugars        Decimal? @db.Decimal(8, 2)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  recipeItems RecipeItem[]
+
+  @@index([name])
+  @@map("foods")
+}
+
+model Recipe {
+  id           String        @id @default(uuid()) @db.Uuid
+  name         String
+  mealTags     String[]      @map("meal_tags")
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  items        RecipeItem[]
+  plannedMeals PlannedMeal[]
+
+  @@map("recipes")
+}
+
+model RecipeItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  recipeId  String   @map("recipe_id") @db.Uuid
+  foodId    String   @map("food_id") @db.Uuid
+  component String?  @db.VarChar(20)
+  quantity  Decimal? @db.Decimal(10, 2)
+  position  Int
+  recipe    Recipe   @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  food      Food     @relation(fields: [foodId], references: [id])
+
+  @@index([recipeId])
+  @@map("recipe_items")
+}
+
+model PlannedMeal {
+  id        String   @id @default(uuid()) @db.Uuid
+  recipeId  String   @map("recipe_id") @db.Uuid
+  date      DateTime @db.Date
+  mealTag   String   @map("meal_tag") @db.VarChar(10)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  recipe    Recipe   @relation(fields: [recipeId], references: [id])
+
+  @@index([date])
+  @@index([recipeId])
+  @@map("planned_meals")
 }

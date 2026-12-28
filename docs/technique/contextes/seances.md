@@ -114,9 +114,9 @@ Hypothèse : le rapprochement n'est pas déclenché par la synchronisation Garmi
 
 ## Heure de début (issue #44)
 
-- Une séance peut porter une heure de début `startTime` au format `HH:MM` (00:00 à 23:59), facultative. `null` ou absente : la séance n'a pas d'heure.
+- Une séance porte une heure de début `startTime` au format `HH:MM` (00:00 à 23:59), obligatoire : création, import et modification refusent une heure absente ou `null` (migration `20261129120000_session_start_time_required`, qui a donné 08:00 aux séances existantes sans heure). Le déplacement d'une occurrence garde l'heure de la série si elle est absente, mais refuse `null`.
 - La fin n'est pas stockée : elle vaut début + `durationMinutes`.
-- Création : `POST /api/sessions` accepte `startTime`. Modification : `PATCH /api/sessions/:id` accepte `startTime` ; `null` efface l'heure.
+- Création : `POST /api/sessions` exige `startTime`. Modification : `PATCH /api/sessions/:id` accepte `startTime` s'il est envoyé, sans valeur `null`. Import : une séance sans `startTime` est refusée (`SESSION_IMPORT_FIELD_MISSING`).
 - Une modification d'heure est journalisée (champ `startTime`) et positionne `modifiedManually`, comme les autres champs.
 - L'heure est exportée par le calendrier ICS (`GET /api/calendar.ics`, voir [calendrier](calendrier.md)).
 
@@ -179,3 +179,18 @@ Hypothèses :
 - Le rapprochement séance ↔ activité compare la famille de la séance à `sportFamilyOf(type Garmin)` de l'activité : `road_biking`, `indoor_cycling` ou `virtual_ride` comptent comme vélo.
 - Migration `20261128120000_session_discipline_family` : convertit les séances existantes de leur type Garmin vers la famille. Un type hors des trois familles (ex. `hiking`) n'est pas converti et doit être corrigé à la main.
 - Le référentiel des disciplines (`/api/disciplines`) n'est plus consulté par le contexte séances.
+
+## Glucides et hydratation (facultatifs)
+
+- Une séance peut porter une cible de glucides (`carbsGrams` en grammes entiers de 1 à 1000, et `carbsUnit` : `par_heure` ou `pour_la_seance`) et une hydratation (`hydrationMilliliters`).
+- Glucides : la valeur et son unité sont renseignées ensemble ou absentes ensemble. Pas de cible journalière.
+- Les champs sont acceptés à la création et à la modification, et renvoyés à la lecture. Une séance existante reste valide sans ces champs.
+- Migration `20261130120000_add_session_nutrition` : ajoute les trois colonnes, nullables.
+- Hors périmètre : autres nutriments et import JSON (story B8).
+
+## Format d'import plan-seances, version 2
+
+- Le modèle publié (`GET /api/sessions/import/template`) et l'import sont en `schemaVersion` 2 : chaque séance peut porter `carbsGrams`, `carbsUnit` (`par_heure` ou `pour_la_seance`) et `hydrationMilliliters`, tous facultatifs.
+- La version 1 reste acceptée (hypothèse à valider) ; elle ne porte pas ces champs, qui y sont refusés comme champs inconnus.
+- Une valeur invalide renvoie une erreur au chemin JSON du champ, par exemple `seances[0].carbsUnit` (`SESSION_IMPORT_FIELD_VALUE`).
+- Les exports ne sont pas modifiés.

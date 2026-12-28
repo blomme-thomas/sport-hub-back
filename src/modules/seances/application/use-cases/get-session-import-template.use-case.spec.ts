@@ -6,7 +6,7 @@ describe('GetSessionImportTemplateUseCase', () => {
     const template = await new GetSessionImportTemplateUseCase().execute();
 
     expect(template.kind).toBe('plan-seances');
-    expect(template.schemaVersion).toBe(1);
+    expect(template.schemaVersion).toBe(2);
   });
 
   it('liste les familles de discipline au champ disciplineTypeKey', async () => {
@@ -16,7 +16,7 @@ describe('GetSessionImportTemplateUseCase', () => {
       SESSION_DISCIPLINE_FAMILIES.join(' | '),
     );
     expect(template.seances[0]?.disciplineTypeKey).toBe(
-      'running | cycling | swimming',
+      'running | cycling | swimming | strength',
     );
   });
 

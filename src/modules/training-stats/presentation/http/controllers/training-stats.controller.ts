@@ -32,7 +32,11 @@ export class TrainingStatsController {
   async getDashboard(
     @Query() request: GetDashboardStatsRequestDto,
   ): Promise<DashboardStatsResponseDto> {
-    const result = await this.getDashboardStats.execute(request.period);
+    const now =
+      request.date === undefined
+        ? new Date()
+        : new Date(`${request.date}T12:00:00Z`);
+    const result = await this.getDashboardStats.execute(request.period, now);
     return DashboardStatsHttpMapper.toResponse(result);
   }
 

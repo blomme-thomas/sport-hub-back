@@ -1,5 +1,5 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsIn } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsIn, IsOptional, Matches } from 'class-validator';
 import {
   DASHBOARD_PERIODS,
   type DashboardPeriod,
@@ -15,4 +15,15 @@ export class GetDashboardStatsRequestDto {
   })
   @IsIn(DASHBOARD_PERIODS)
   period!: DashboardPeriod;
+
+  @ApiPropertyOptional({
+    type: String,
+    format: 'date',
+    example: '2026-11-16',
+    description:
+      'Jour (YYYY-MM-DD, UTC) qui désigne la semaine ISO ou le mois à afficher. Absent : aujourd’hui.',
+  })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  date?: string;
 }

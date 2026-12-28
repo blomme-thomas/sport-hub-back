@@ -65,7 +65,7 @@ Structure : `domain/value-objects/iso-week.vo.ts` (`IsoWeek`), `domain/value-obj
 |---|---|---|
 | Domain | `domain/value-objects/activity-comment.vo.ts` | `ActivityComment` : texte validé, origine (`ia`, `generique` ou `saisie-manuelle`), modèle, date |
 | Domain | `domain/ports/outbound/conseils.ports.ts` | Ports `IActivityReader`, `IPlannedSessionReader`, `IActivityCommentGenerator`, `IActivityCommentRepository`, horloge `ConseilsClock` |
-| Domain | `domain/errors/` | `ActivityNotFoundError` (`ACTIVITY_NOT_FOUND`), `ActivityCommentNotFoundError`, `ActivityCommentInvalidOutputError`, `ActivityCommentUnavailableError`, `ActivityCommentAccessDeniedError` |
+| Domain | `domain/errors/` | `ActivityNotFoundError` (`ACTIVITY_NOT_FOUND`), `ActivityCommentInvalidOutputError`, `ActivityCommentUnavailableError`, `ActivityCommentAccessDeniedError` |
 | Application | `application/use-cases/generate-activity-comment.use-case.ts` | `GenerateActivityCommentUseCase` |
 | Application | `application/use-cases/get-activity-comment.use-case.ts` | `GetActivityCommentUseCase` |
 | Application | `application/use-cases/save-manual-activity-comment.use-case.ts` | `SaveManualActivityCommentUseCase` (saisie manuelle, sans modèle) |

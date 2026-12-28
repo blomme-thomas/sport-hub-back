@@ -113,6 +113,18 @@ describe('ImportSessionsUseCase', () => {
     expect(imports.saved).toBeNull();
   });
 
+  it('refuse une séance sans heure de début, au champ startTime', async () => {
+    const { imports, useCase } = setup();
+    const { startTime: _omitted, ...withoutTime } = seance();
+
+    const issues = await invalidIssues(useCase, plan([withoutTime]));
+
+    expect(issues).toEqual([
+      { field: 'seances[0].startTime', code: 'SESSION_IMPORT_FIELD_MISSING' },
+    ]);
+    expect(imports.saved).toBeNull();
+  });
+
   it('signale une discipline qui n’est pas une famille, au chemin de la séance', async () => {
     const { useCase } = setup();
 
@@ -198,7 +210,7 @@ describe('ImportSessionsUseCase', () => {
     const issues = await invalidIssues(useCase, {
       ...plan(),
       kind: 'autre',
-      schemaVersion: 2,
+      schemaVersion: 3,
     });
 
     expect(issues).toEqual([
@@ -282,6 +294,57 @@ describe('ImportSessionsUseCase', () => {
       {
         field: 'seances[0].targetHrZonePercentages',
         code: 'SESSION_IMPORT_FIELD_TYPE',
+      },
+    ]);
+  });
+  it('importe la cible de glucides et l’hydratation de la version 2', async () => {
+    const { imports, useCase } = setup();
+
+    await useCase.execute({
+      ...plan([
+        seance({
+          carbsGrams: 60,
+          carbsUnit: 'par_heure',
+          hydrationMilliliters: 500,
+        }),
+      ]),
+      schemaVersion: 2,
+    });
+
+    const [session] = imports.saved?.sessions ?? [];
+    expect(session?.carbsGrams).toBe(60);
+    expect(session?.carbsUnit).toBe('par_heure');
+    expect(session?.hydrationMilliliters).toBe(500);
+  });
+
+  it('refuse les glucides et l’hydratation dans un fichier de version 1', async () => {
+    const { useCase } = setup();
+
+    const issues = await invalidIssues(
+      useCase,
+      plan([seance({ carbsGrams: 60 })]),
+    );
+
+    expect(issues).toEqual([
+      {
+        field: 'seances[0].carbsGrams',
+        code: 'SESSION_IMPORT_UNKNOWN_FIELD',
+      },
+    ]);
+  });
+
+  it('refuse une unité de glucides inconnue, avec son chemin', async () => {
+    const { useCase } = setup();
+
+    const issues = await invalidIssues(useCase, {
+      ...plan([seance({ carbsGrams: 60, carbsUnit: 'par_jour' })]),
+      schemaVersion: 2,
+    });
+
+    expect(issues).toEqual([
+      {
+        field: 'seances[0].carbsUnit',
+        code: 'SESSION_IMPORT_FIELD_VALUE',
       },
     ]);
   });
