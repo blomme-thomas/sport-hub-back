@@ -1,0 +1,26 @@
+# Postgres de production, séparé de l'application.
+# Sur bonsai : docker compose --env-file /opt/sport-hub/app/.env -f /opt/sport-hub/postgres/docker-compose.yml up -d
+# Pas de `ports:` : la base n'est joignable que depuis le réseau Docker `sporthub-db`.
+name: sporthub-db
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: sporthub-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USERNAME:?DB_USERNAME manquant}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant}
+      POSTGRES_DB: ${DB_NAME:?DB_NAME manquant}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - db
+
+networks:
+  db:
+    name: sporthub-db
+
+volumes:
+  postgres_data:
+    name: sporthub-postgres-data

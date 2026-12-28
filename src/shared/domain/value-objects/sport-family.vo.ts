@@ -3,6 +3,7 @@ export const SPORT_FAMILIES = [
   'running',
   'cycling',
   'swimming',
+  'strength',
   'other',
 ] as const;
 
@@ -31,11 +32,14 @@ const SWIMMING_TYPES: readonly string[] = [
   'open_water_swimming',
 ];
 
-/** Famille d'un type d'activité Garmin ; tout type non listé (musculation, randonnée, marche…) est « other ». */
+const STRENGTH_TYPES: readonly string[] = ['strength_training'];
+
+/** Famille d'un type d'activité Garmin ; tout type non listé (randonnée, marche…) est « other ». */
 export function sportFamilyOf(type: string): SportFamily {
   if (RUNNING_TYPES.includes(type)) return 'running';
   if (CYCLING_TYPES.includes(type)) return 'cycling';
   if (SWIMMING_TYPES.includes(type)) return 'swimming';
+  if (STRENGTH_TYPES.includes(type)) return 'strength';
   return 'other';
 }
 
@@ -44,6 +48,7 @@ export const SESSION_DISCIPLINE_FAMILIES = [
   'running',
   'cycling',
   'swimming',
+  'strength',
 ] as const satisfies readonly SportFamily[];
 
 export type SessionDisciplineFamily =
@@ -56,6 +61,7 @@ export const SESSION_DISCIPLINE_LABELS: Record<
   running: 'Course',
   cycling: 'Vélo',
   swimming: 'Natation',
+  strength: 'Renforcement',
 };
 
 export function isSessionDisciplineFamily(

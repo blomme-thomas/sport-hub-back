@@ -3,6 +3,22 @@
 Toutes les évolutions notables de `sport-hub-back` sont listées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions au sens [SemVer](https://semver.org/lang/fr/).
 
+## [1.0.0]
+
+Première mise en production de l'API sur bonsai, derrière Tailscale.
+
+### Ajouté
+
+- Alimentation : base d'aliments (import Ciqual, création, suppression, renommage), recettes avec composants, quantités et tags de repas, synthèse nutritionnelle, calendrier alimentaire, liste de courses d'une période, import JSON d'aliments et de recettes.
+- Séances : heure de début obligatoire, glucides et hydratation facultatifs, format `plan-seances` en version 2.
+- Tableau de bord : choix de la semaine ou du mois via une date optionnelle ; la musculation Garmin est classée dans la famille renforcement.
+- Déploiement : image Docker de l'API, compose Postgres séparé de l'application, déploiement automatique à la mise en production par GitHub Actions.
+
+### Modifié
+
+- Dépendances mises à jour (Dependabot, Vitest 5, actions GitHub).
+- `mysql2` forcé en 3.27.0 pour corriger un avis de sécurité de niveau élevé.
+
 ## [0.1.0]
 
 Première version de l'API sport-hub.

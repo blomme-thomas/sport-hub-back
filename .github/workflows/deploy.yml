@@ -1,0 +1,118 @@
+name: deploy
+
+# Déploie uniquement le back sur bonsai, à la mise en production (merge dans main) ou à la main.
+# Le .env de l'API est généré ici à partir des variables et secrets GitHub, et écrasé à chaque déploiement.
+# Le front a son propre workflow dans son dépôt : il ne se redéploie pas ici.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-bonsai-back
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+      SSH: ssh -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts thomas@${{ vars.DEPLOY_HOST }}
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Connexion au tailnet
+        uses: tailscale/github-action@v3
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+
+      - name: Clé SSH et vérification de l'empreinte de bonsai
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          EXPECTED_FINGERPRINT: ${{ secrets.DEPLOY_HOST_FINGERPRINT }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -t ed25519 "$DEPLOY_HOST" > ~/.ssh/known_hosts 2>/dev/null
+          FINGERPRINT=$(ssh-keygen -lf ~/.ssh/known_hosts -E sha256 | awk '{print $2}')
+          if [ "$FINGERPRINT" != "$EXPECTED_FINGERPRINT" ]; then
+            echo "Empreinte de bonsai inattendue, déploiement annulé."
+            exit 1
+          fi
+
+      - name: Générer le .env de l'API
+        env:
+          NODE_ENV: ${{ vars.NODE_ENV }}
+          APP_NAME: ${{ vars.APP_NAME }}
+          APP_HOST: ${{ vars.APP_HOST }}
+          APP_PORT: ${{ vars.APP_PORT }}
+          APP_GLOBAL_PREFIX: ${{ vars.APP_GLOBAL_PREFIX }}
+          APP_LOG_LEVEL: ${{ vars.APP_LOG_LEVEL }}
+          APP_CORS_ORIGIN: ${{ vars.APP_CORS_ORIGIN }}
+          DB_HOST: ${{ vars.DB_HOST }}
+          DB_PORT: ${{ vars.DB_PORT }}
+          DB_NAME: ${{ vars.DB_NAME }}
+          DB_USERNAME: ${{ vars.DB_USERNAME }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          GARMIN_PERSONAL_API_KEY: ${{ secrets.GARMIN_PERSONAL_API_KEY }}
+          GARMIN_PERSONAL_API_BASE_URL: ${{ vars.GARMIN_PERSONAL_API_BASE_URL }}
+          GARMIN_SYNC_CRON_ENABLED: ${{ vars.GARMIN_SYNC_CRON_ENABLED }}
+          GARMIN_SYNC_CRON_EXPRESSION: ${{ vars.GARMIN_SYNC_CRON_EXPRESSION }}
+          ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
+          ANTHROPIC_MAX_TOKENS: ${{ vars.ANTHROPIC_MAX_TOKENS }}
+          ANTHROPIC_TIMEOUT_MS: ${{ vars.ANTHROPIC_TIMEOUT_MS }}
+          ANTHROPIC_MAX_RETRIES: ${{ vars.ANTHROPIC_MAX_RETRIES }}
+        run: |
+          umask 077
+          {
+            printf 'NODE_ENV=%s\n' "$NODE_ENV"
+            printf 'APP_NAME=%s\n' "$APP_NAME"
+            printf 'APP_HOST=%s\n' "$APP_HOST"
+            printf 'APP_PORT=%s\n' "$APP_PORT"
+            printf 'APP_GLOBAL_PREFIX=%s\n' "$APP_GLOBAL_PREFIX"
+            printf 'APP_LOG_LEVEL=%s\n' "$APP_LOG_LEVEL"
+            printf 'APP_CORS_ORIGIN=%s\n' "$APP_CORS_ORIGIN"
+            printf 'DB_HOST=%s\n' "$DB_HOST"
+            printf 'DB_PORT=%s\n' "$DB_PORT"
+            printf 'DB_NAME=%s\n' "$DB_NAME"
+            printf 'DB_USERNAME=%s\n' "$DB_USERNAME"
+            printf 'DB_PASSWORD=%s\n' "$DB_PASSWORD"
+            printf 'DATABASE_URL=postgresql://%s:%s@%s:%s/%s\n' "$DB_USERNAME" "$DB_PASSWORD" "$DB_HOST" "$DB_PORT" "$DB_NAME"
+            printf 'GARMIN_PERSONAL_API_KEY=%s\n' "$GARMIN_PERSONAL_API_KEY"
+            printf 'GARMIN_PERSONAL_API_BASE_URL=%s\n' "$GARMIN_PERSONAL_API_BASE_URL"
+            printf 'GARMIN_SYNC_CRON_ENABLED=%s\n' "$GARMIN_SYNC_CRON_ENABLED"
+            printf 'GARMIN_SYNC_CRON_EXPRESSION=%s\n' "$GARMIN_SYNC_CRON_EXPRESSION"
+            printf 'ANTHROPIC_MODEL=%s\n' "$ANTHROPIC_MODEL"
+            printf 'ANTHROPIC_MAX_TOKENS=%s\n' "$ANTHROPIC_MAX_TOKENS"
+            printf 'ANTHROPIC_TIMEOUT_MS=%s\n' "$ANTHROPIC_TIMEOUT_MS"
+            printf 'ANTHROPIC_MAX_RETRIES=%s\n' "$ANTHROPIC_MAX_RETRIES"
+          } > deploy.env
+
+      - name: Construire l'image de l'API
+        run: docker build -t sport-hub-back:$GITHUB_SHA .
+
+      - name: Envoyer la configuration et l'image sur bonsai
+        run: |
+          $SSH 'mkdir -p /opt/sport-hub/app /opt/sport-hub/postgres'
+          $SSH 'umask 077; cat > /opt/sport-hub/app/.env' < deploy.env
+          $SSH 'chmod 600 /opt/sport-hub/app/.env'
+          scp -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts deploy/app/docker-compose.yml thomas@$DEPLOY_HOST:/opt/sport-hub/app/
+          scp -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts deploy/postgres/docker-compose.yml thomas@$DEPLOY_HOST:/opt/sport-hub/postgres/
+          docker save sport-hub-back:$GITHUB_SHA | gzip | $SSH 'gunzip | docker load'
+
+      - name: Mettre à jour BACK_TAG, démarrer Postgres, migrer et redémarrer l'API
+        run: |
+          $SSH "cd /opt/sport-hub/app && touch images.env && (grep -v '^BACK_TAG=' images.env || true) > images.tmp && echo BACK_TAG=$GITHUB_SHA >> images.tmp && mv images.tmp images.env && chmod 600 images.env"
+          $SSH 'docker compose --env-file /opt/sport-hub/app/.env -f /opt/sport-hub/postgres/docker-compose.yml up -d'
+          $SSH 'for i in $(seq 1 30); do docker exec sporthub-postgres pg_isready -q && exit 0; sleep 2; done; exit 1'
+          $SSH 'cd /opt/sport-hub/app && docker compose --env-file images.env run --rm back npx prisma migrate deploy'
+          $SSH 'cd /opt/sport-hub/app && docker compose --env-file images.env up -d --no-deps back'
+
+      - name: Vérifier la santé de l'API
+        run: |
+          $SSH "for i in \$(seq 1 20); do docker exec sporthub-back node -e \"fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\" && exit 0; sleep 3; done; exit 1"
