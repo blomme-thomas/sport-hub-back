@@ -3,6 +3,17 @@
 Toutes les évolutions notables de `sport-hub-back` sont listées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions au sens [SemVer](https://semver.org/lang/fr/).
 
+## [1.0.4]
+
+### Ajouté
+
+- Déploiement : diagnostic réseau Tailscale (status, netcheck, ping vers bonsai) à chaque run, et diagnostic automatique sur bonsai en cas d'échec.
+- Déploiement : export/compression et transfert/chargement de l'image mesurés (taille, durée, débit).
+
+### Modifié
+
+- Déploiement : délai du transfert de l'image porté à 900 s, délai du job à 25 min.
+
 ## [1.0.3]
 
 ### Corrigé
