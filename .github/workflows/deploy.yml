@@ -23,6 +23,7 @@ jobs:
     env:
       DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
       SSH: ssh -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 thomas@${{ vars.DEPLOY_HOST }}
+      SSHN: ssh -n -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 thomas@${{ vars.DEPLOY_HOST }}
     steps:
       - name: Récupérer le code
         uses: actions/checkout@v4
@@ -99,21 +100,21 @@ jobs:
 
       - name: Envoyer la configuration et l'image sur bonsai
         run: |
-          $SSH 'mkdir -p /opt/sport-hub/app /opt/sport-hub/postgres'
-          $SSH 'umask 077; cat > /opt/sport-hub/app/.env' < deploy.env
-          $SSH 'chmod 600 /opt/sport-hub/app/.env'
-          scp -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 deploy/app/docker-compose.yml thomas@$DEPLOY_HOST:/opt/sport-hub/app/
-          scp -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 deploy/postgres/docker-compose.yml thomas@$DEPLOY_HOST:/opt/sport-hub/postgres/
-          docker save sport-hub-back:$GITHUB_SHA | gzip | $SSH 'gunzip | docker load'
+          timeout 90 $SSHN 'mkdir -p /opt/sport-hub/app /opt/sport-hub/postgres'
+          timeout 120 $SSH 'umask 077; cat > /opt/sport-hub/app/.env' < deploy.env
+          timeout 90 $SSHN 'chmod 600 /opt/sport-hub/app/.env'
+          timeout 120 scp -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 deploy/app/docker-compose.yml thomas@$DEPLOY_HOST:/opt/sport-hub/app/
+          timeout 120 scp -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 deploy/postgres/docker-compose.yml thomas@$DEPLOY_HOST:/opt/sport-hub/postgres/
+          docker save sport-hub-back:$GITHUB_SHA | gzip | timeout 300 $SSH 'gunzip | docker load'
 
       - name: Mettre à jour BACK_TAG, démarrer Postgres, migrer et redémarrer l'API
         run: |
-          $SSH "cd /opt/sport-hub/app && touch images.env && (grep -v '^BACK_TAG=' images.env || true) > images.tmp && echo BACK_TAG=$GITHUB_SHA >> images.tmp && mv images.tmp images.env && chmod 600 images.env"
-          $SSH 'docker compose --env-file /opt/sport-hub/app/.env -f /opt/sport-hub/postgres/docker-compose.yml up -d'
-          $SSH 'for i in $(seq 1 30); do docker exec sporthub-postgres pg_isready -q && exit 0; sleep 2; done; exit 1'
-          $SSH 'cd /opt/sport-hub/app && docker compose --env-file images.env run --rm back npx prisma migrate deploy'
-          $SSH 'cd /opt/sport-hub/app && docker compose --env-file images.env up -d --no-deps back'
+          timeout 90 $SSHN "cd /opt/sport-hub/app && touch images.env && (grep -v '^BACK_TAG=' images.env || true) > images.tmp && echo BACK_TAG=$GITHUB_SHA >> images.tmp && mv images.tmp images.env && chmod 600 images.env"
+          timeout 90 $SSHN 'docker compose --env-file /opt/sport-hub/app/.env -f /opt/sport-hub/postgres/docker-compose.yml up -d'
+          timeout 90 $SSHN 'for i in $(seq 1 30); do docker exec sporthub-postgres pg_isready -q && exit 0; sleep 2; done; exit 1'
+          timeout 90 $SSHN 'cd /opt/sport-hub/app && docker compose --env-file images.env run --rm back npx prisma migrate deploy'
+          timeout 90 $SSHN 'cd /opt/sport-hub/app && docker compose --env-file images.env up -d --no-deps back'
 
       - name: Vérifier la santé de l'API
         run: |
-          $SSH "for i in \$(seq 1 20); do docker exec sporthub-back node -e \"fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\" && exit 0; sleep 3; done; exit 1"
+          timeout 90 $SSHN "for i in \$(seq 1 20); do docker exec sporthub-back node -e \"fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\" && exit 0; sleep 3; done; exit 1"
