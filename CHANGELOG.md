@@ -3,6 +3,12 @@
 Toutes les évolutions notables de `sport-hub-back` sont listées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions au sens [SemVer](https://semver.org/lang/fr/).
 
+## [1.0.5]
+
+### Ajouté
+
+- Déploiement : passerelle nginx (`deploy/app/gateway.conf`) qui sert l'application sous `/sporthub/`, publiée sur `127.0.0.1:8080` ; `tailscale serve` la rend accessible sur `http://bonsai/sporthub`.
+
 ## [1.0.4]
 
 ### Ajouté
