@@ -119,6 +119,7 @@ jobs:
           timeout 90 $SSHN 'chmod 600 /opt/sport-hub/app/.env'
           timeout 120 scp -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 deploy/app/docker-compose.yml thomas@$DEPLOY_HOST:/opt/sport-hub/app/
           timeout 120 scp -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 deploy/postgres/docker-compose.yml thomas@$DEPLOY_HOST:/opt/sport-hub/postgres/
+          timeout 120 scp -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 deploy/app/gateway.conf thomas@$DEPLOY_HOST:/opt/sport-hub/app/
 
       - name: Exporter et compresser l'image (mesuré)
         run: |
@@ -148,6 +149,7 @@ jobs:
           timeout 90 $SSHN 'for i in $(seq 1 30); do docker exec sporthub-postgres pg_isready -q && exit 0; sleep 2; done; exit 1'
           timeout 90 $SSHN 'cd /opt/sport-hub/app && docker compose --env-file images.env run --rm back npx prisma migrate deploy'
           timeout 90 $SSHN 'cd /opt/sport-hub/app && docker compose --env-file images.env up -d --no-deps back'
+          timeout 90 $SSHN 'cd /opt/sport-hub/app && docker compose --env-file images.env up -d --no-deps gateway'
 
       - name: Vérifier la santé de l'API
         run: |
