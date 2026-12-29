@@ -6,6 +6,7 @@ on:
       - 'feature/**'
       - 'fix/**'
       - 'dependabot/**'
+      - 'chore/**'
 
 concurrency:
   group: ci-branch-${{ github.ref }}
