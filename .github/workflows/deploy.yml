@@ -19,7 +19,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
       SSH: ssh -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 thomas@${{ vars.DEPLOY_HOST }}
@@ -32,6 +32,20 @@ jobs:
         uses: tailscale/github-action@v3
         with:
           authkey: ${{ secrets.TS_AUTHKEY }}
+
+      - name: Diagnostic réseau (chemin Tailscale vers bonsai)
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+        run: |
+          echo "::group::tailscale status"
+          tailscale status || true
+          echo "::endgroup::"
+          echo "::group::tailscale netcheck"
+          timeout 60 tailscale netcheck || true
+          echo "::endgroup::"
+          echo "::group::tailscale ping vers bonsai (direct ou relais DERP)"
+          timeout 60 tailscale ping -c 5 "$DEPLOY_HOST" || true
+          echo "::endgroup::"
 
       - name: Clé SSH et vérification de l'empreinte de bonsai
         env:
@@ -98,14 +112,34 @@ jobs:
       - name: Construire l'image de l'API
         run: docker build -t sport-hub-back:$GITHUB_SHA .
 
-      - name: Envoyer la configuration et l'image sur bonsai
+      - name: Envoyer la configuration sur bonsai
         run: |
           timeout 90 $SSHN 'mkdir -p /opt/sport-hub/app /opt/sport-hub/postgres'
           timeout 120 $SSH 'umask 077; cat > /opt/sport-hub/app/.env' < deploy.env
           timeout 90 $SSHN 'chmod 600 /opt/sport-hub/app/.env'
           timeout 120 scp -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 deploy/app/docker-compose.yml thomas@$DEPLOY_HOST:/opt/sport-hub/app/
           timeout 120 scp -i /home/runner/.ssh/deploy_key -o UserKnownHostsFile=/home/runner/.ssh/known_hosts -o BatchMode=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 deploy/postgres/docker-compose.yml thomas@$DEPLOY_HOST:/opt/sport-hub/postgres/
-          docker save sport-hub-back:$GITHUB_SHA | gzip | timeout 300 $SSH 'gunzip | docker load'
+
+      - name: Exporter et compresser l'image (mesuré)
+        run: |
+          start=$(date +%s)
+          docker save sport-hub-back:$GITHUB_SHA | gzip > image.tar.gz
+          elapsed=$(( $(date +%s) - start ))
+          bytes=$(stat -c %s image.tar.gz)
+          echo "Image compressée : $bytes octets (~$((bytes / 1048576)) Mo) en ${elapsed} s"
+
+      - name: Envoyer l'image sur bonsai et la charger (mesuré)
+        run: |
+          start=$(date +%s)
+          set +e
+          timeout 900 $SSH 'gunzip | docker load' < image.tar.gz
+          status=$?
+          set -e
+          elapsed=$(( $(date +%s) - start ))
+          bytes=$(stat -c %s image.tar.gz)
+          echo "Transfert + chargement : code=$status, $bytes octets en ${elapsed} s"
+          if [ "$elapsed" -gt 0 ]; then echo "Débit moyen : $(awk -v b="$bytes" -v e="$elapsed" 'BEGIN{printf "%.2f", b/e/1048576}') Mo/s"; fi
+          exit $status
 
       - name: Mettre à jour BACK_TAG, démarrer Postgres, migrer et redémarrer l'API
         run: |
@@ -118,3 +152,13 @@ jobs:
       - name: Vérifier la santé de l'API
         run: |
           timeout 90 $SSHN "for i in \$(seq 1 20); do docker exec sporthub-back node -e \"fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\" && exit 0; sleep 3; done; exit 1"
+
+      - name: Diagnostic en cas d'échec (bonsai et réseau)
+        if: failure()
+        run: |
+          echo "::group::tailscale status (fin de run)"
+          tailscale status || true
+          echo "::endgroup::"
+          echo "::group::état de bonsai"
+          timeout 60 $SSHN 'df -h /; echo; docker images sport-hub-back; echo; docker ps -a --format "table {{.Names}}\t{{.Status}}\t{{.Image}}"; echo; ls -la /opt/sport-hub/app' || true
+          echo "::endgroup::"
