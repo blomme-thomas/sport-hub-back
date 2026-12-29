@@ -1,8 +1,9 @@
-# Application sur bonsai : API (back) et front (nginx), derrière la passerelle (nginx sur 127.0.0.1:8080, exposée par `tailscale serve`).
+# Application sur bonsai : API (back), front (nginx) et passerelle (nginx), exposée par `tailscale serve` (http://bonsai/sporthub).
 # - Configuration de l'API : /opt/sport-hub/app/.env (généré par le déploiement du back).
 # - Tags des images : /opt/sport-hub/app/images.env (BACK_TAG et FRONT_TAG, mis à jour par chaque déploiement).
+# - Configuration de la passerelle : /opt/sport-hub/app/gateway.conf (envoyée par le déploiement du back).
 # Commande : docker compose --env-file /opt/sport-hub/app/images.env -f /opt/sport-hub/app/docker-compose.yml <commande>
-# Aucun service ne publie de port : la passerelle (réseau `app`) est la seule entrée.
+# Seule la passerelle publie un port, et uniquement sur 127.0.0.1 : back et front ne sont joignables que par elle.
 name: sporthub-app
 
 services:
@@ -21,6 +22,19 @@ services:
     restart: unless-stopped
     depends_on:
       - back
+    networks:
+      - app
+
+  gateway:
+    image: nginx:1.27-alpine
+    container_name: sporthub-gateway
+    restart: unless-stopped
+    depends_on:
+      - front
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - ./gateway.conf:/etc/nginx/conf.d/default.conf:ro
     networks:
       - app
 
