@@ -3,6 +3,13 @@
 Toutes les évolutions notables de `sport-hub-back` sont listées ici.
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) ; versions au sens [SemVer](https://semver.org/lang/fr/).
 
+## [1.0.3]
+
+### Corrigé
+
+- Déploiement : chaque appel SSH distant a un `timeout` et les appels sans entrée utilisent `ssh -n`, pour qu’un déploiement ne reste plus bloqué.
+- CI : la release GitHub et son tag sont créés aussi pour les merges de release nommés `release: x.y.z`.
+
 ## [1.0.2]
 
 ### Ajouté

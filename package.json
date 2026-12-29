@@ -1,6 +1,6 @@
 {
   "name": "sport-hub-back",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "API NestJS (architecture hexagonale / DDD) qui synchronise les données Garmin Connect, calcule les statistiques d'entraînement et génère des séances par IA.",
   "author": "",
   "private": true,
